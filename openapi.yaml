@@ -1,0 +1,454 @@
+openapi: 3.0.3
+info:
+  title: Seguros CRUD API
+  description: |
+    API for managing insurance records (asegurados and dependientes) with server-side
+    pagination, sorting, and filtering compatible with TanStack Table.
+  version: 1.0.0
+  contact:
+    name: API Support
+
+servers:
+  - url: https://api.example.com
+    description: Production server
+  - url: https://dev-api.example.com
+    description: Development server
+
+tags:
+  - name: Seguros
+    description: Insurance records management
+
+paths:
+  /search-name:
+    get:
+      tags:
+        - Seguros
+      summary: Search asegurados by name
+      description: |
+        Search across name fields with server-side pagination, sorting, and column filters.
+        Compatible with TanStack Table.
+      operationId: searchAsegurados
+      parameters:
+        - name: query
+          in: query
+          description: Free-text search across name fields
+          schema:
+            type: string
+        - name: pageIndex
+          in: query
+          description: Page index (0-based)
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+        - name: pageSize
+          in: query
+          description: Page size (max 100)
+          schema:
+            type: integer
+            default: 25
+            minimum: 1
+            maximum: 100
+        - name: sorting
+          in: query
+          description: 'JSON array of sorting rules: [{"id":"column","desc":true}]'
+          schema:
+            type: string
+        - name: columnFilters
+          in: query
+          description: 'JSON array of column filters: [{"id":"column","value":"value"}]'
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: Cursor for cursor-based pagination (format: timestamp,id)
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAseguradosResponse'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /get-asegurados:
+    get:
+      tags:
+        - Seguros
+      summary: List all asegurados
+      description: |
+        List all asegurados with server-side pagination, sorting, and column filters.
+        Compatible with TanStack Table.
+      operationId: listAsegurados
+      parameters:
+        - name: pageIndex
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            default: 25
+        - name: sorting
+          in: query
+          schema:
+            type: string
+        - name: columnFilters
+          in: query
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAseguradosResponse'
+
+  /get-dependientes/{id_asegurado}:
+    get:
+      tags:
+        - Seguros
+      summary: Get dependientes for an asegurado
+      operationId: getDependientes
+      parameters:
+        - name: id_asegurado
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: pageIndex
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            default: 100
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDependientesResponse'
+        '404':
+          description: Asegurado not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /create-asegurado:
+    post:
+      tags:
+        - Seguros
+      summary: Create asegurado with dependientes
+      description: Creates an asegurado and its dependientes in a single transaction
+      operationId: createAsegurado
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          description: Idempotency key to prevent duplicate creates
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAseguradoRequest'
+      responses:
+        '201':
+          description: Created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /delete/{id_asegurado}:
+    delete:
+      tags:
+        - Seguros
+      summary: Delete asegurado and exclusive dependientes
+      description: |
+        Deletes an asegurado and any dependientes that are exclusively linked to it.
+        Shared dependientes are preserved.
+      operationId: deleteAsegurado
+      parameters:
+        - name: id_asegurado
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteResponse'
+        '404':
+          description: Asegurado not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /edit-asegurado/{id_asegurado}:
+    put:
+      tags:
+        - Seguros
+      summary: Update asegurado
+      description: Partially or fully update an asegurado
+      operationId: updateAsegurado
+      parameters:
+        - name: id_asegurado
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAseguradoRequest'
+      responses:
+        '200':
+          description: Updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '404':
+          description: Asegurado not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /edit-dependiente/{id_dependiente}:
+    put:
+      tags:
+        - Seguros
+      summary: Update dependiente
+      description: Partially or fully update a dependiente
+      operationId: updateDependiente
+      parameters:
+        - name: id_dependiente
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDependienteRequest'
+      responses:
+        '200':
+          description: Updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '404':
+          description: Dependiente not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    Asegurado:
+      type: object
+      properties:
+        id:
+          type: integer
+        primer_nombre:
+          type: string
+        segundo_nombre:
+          type: string
+        tercer_nombre:
+          type: string
+        primer_apellido:
+          type: string
+        segundo_apellido:
+          type: string
+        apellido_casada:
+          type: string
+        sexo:
+          type: string
+        fecha_nacimiento:
+          type: string
+          format: date-time
+        tipo_documento:
+          type: string
+        numero_documento:
+          type: string
+        numero_poliza:
+          type: string
+        estado_poliza:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    Dependiente:
+      type: object
+      properties:
+        id:
+          type: integer
+        primer_nombre:
+          type: string
+        primer_apellido:
+          type: string
+        parentesco:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    CreateAseguradoRequest:
+      type: object
+      required:
+        - asegurado
+      properties:
+        asegurado:
+          type: object
+          properties:
+            primer_nombre:
+              type: string
+            primer_apellido:
+              type: string
+        dependientes:
+          type: array
+          items:
+            type: object
+
+    UpdateAseguradoRequest:
+      type: object
+      properties:
+        primer_nombre:
+          type: string
+        primer_apellido:
+          type: string
+
+    UpdateDependienteRequest:
+      type: object
+      properties:
+        primer_nombre:
+          type: string
+        primer_apellido:
+          type: string
+
+    PaginatedAseguradosResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Asegurado'
+        pageIndex:
+          type: integer
+        pageSize:
+          type: integer
+        totalCount:
+          type: integer
+        nextCursor:
+          type: string
+        meta:
+          type: object
+
+    PaginatedDependientesResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Dependiente'
+        pageIndex:
+          type: integer
+        pageSize:
+          type: integer
+        totalCount:
+          type: integer
+        meta:
+          type: object
+
+    SuccessResponse:
+      type: object
+      properties:
+        data:
+          type: object
+        meta:
+          type: object
+          properties:
+            requestId:
+              type: string
+
+    DeleteResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            deleted:
+              type: boolean
+        meta:
+          type: object
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              enum:
+                - ValidationError
+                - NotFound
+                - Conflict
+                - Unauthorized
+                - Forbidden
+                - Internal
+            message:
+              type: string
+            details:
+              type: object
+            requestId:
+              type: string

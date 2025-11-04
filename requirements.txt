@@ -1,0 +1,7 @@
+# Core dependencies (will use latest compatible versions)
+psycopg[binary]>=3.2.5
+pydantic>=2.10.6
+aws-lambda-powertools>=3.4.0
+
+# Optional but recommended
+python-dateutil>=2.9.0
