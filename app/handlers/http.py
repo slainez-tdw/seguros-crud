@@ -77,7 +77,7 @@ def handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         # Route to appropriate handler
         if method == "OPTIONS":
             # CORS preflight
-            return ok({"message": "OK"}, request_id)
+            return ok({"message": "OK"}, "Solicitud CORS aceptada", request_id)
         
         elif method == "GET" and path == "/search-name":
             return handle_search_name(req, request_id, start_time)
@@ -101,7 +101,7 @@ def handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             return handle_edit_dependiente(req, request_id, start_time)
         
         else:
-            return bad_request(f"Unsupported route: {method} {path}", request_id=request_id)
+            return bad_request(f"Ruta no soportada: {method} {path}", request_id=request_id)
     
     except ValidationError as e:
         logger.warning("Validation error", extra={"error": str(e), "requestId": request_id})
@@ -111,7 +111,7 @@ def handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     except PydanticValidationError as e:
         logger.warning("Pydantic validation error", extra={"error": str(e), "requestId": request_id})
         metrics.add_metric(name="ValidationErrors", unit=MetricUnit.Count, value=1)
-        return bad_request("Invalid request data", {"errors": e.errors()}, request_id)
+        return bad_request("Datos de solicitud inválidos", {"errors": e.errors()}, request_id)
     
     except NotFoundError as e:
         logger.warning("Not found", extra={"error": str(e), "requestId": request_id})
@@ -126,17 +126,18 @@ def handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     except UnauthorizedError as e:
         logger.warning("Unauthorized", extra={"error": str(e), "requestId": request_id})
         metrics.add_metric(name="UnauthorizedErrors", unit=MetricUnit.Count, value=1)
-        return bad_request(str(e), request_id=request_id)
+        return unauthorized(str(e), request_id=request_id)
     
     except ForbiddenError as e:
         logger.warning("Forbidden", extra={"error": str(e), "requestId": request_id})
         metrics.add_metric(name="ForbiddenErrors", unit=MetricUnit.Count, value=1)
-        return bad_request(str(e), request_id=request_id)
+        return forbidden(str(e), request_id=request_id)
     
     except Exception as e:
         logger.exception("Unhandled exception", extra={"requestId": request_id})
         metrics.add_metric(name="InternalErrors", unit=MetricUnit.Count, value=1)
-        return internal_error("Internal server error", request_id)
+        return internal_error("Error interno del servidor", request_id)
+
 
 
 def handle_search_name(req: Dict, request_id: str, start_time: float) -> Dict:
@@ -156,7 +157,7 @@ def handle_search_name(req: Dict, request_id: str, start_time: float) -> Dict:
     latency = (time.time() - start_time) * 1000
     metrics.add_metric(name="RequestLatency", unit=MetricUnit.Milliseconds, value=latency)
     
-    return ok(result, request_id)
+    return ok(result, "Búsqueda de asegurados completada exitosamente", request_id)
 
 
 def handle_get_asegurados(req: Dict, request_id: str, start_time: float) -> Dict:
@@ -175,19 +176,19 @@ def handle_get_asegurados(req: Dict, request_id: str, start_time: float) -> Dict
     latency = (time.time() - start_time) * 1000
     metrics.add_metric(name="RequestLatency", unit=MetricUnit.Milliseconds, value=latency)
     
-    return ok(result, request_id)
+    return ok(result, "Lista de asegurados obtenida exitosamente", request_id)
 
 
 def handle_get_dependientes(req: Dict, request_id: str, start_time: float) -> Dict:
     """Handle GET /get-dependientes/{id_asegurado}"""
     asegurado_id = req["pathParameters"].get("id_asegurado")
     if not asegurado_id:
-        raise ValidationError("Missing id_asegurado in path")
+        raise ValidationError("Falta id_asegurado en la ruta")
     
     try:
         asegurado_id = int(asegurado_id)
     except ValueError:
-        raise ValidationError("id_asegurado must be an integer")
+        raise ValidationError("id_asegurado debe ser un número entero")
     
     params = parse_pagination_params(req["queryStringParameters"])
     
@@ -201,13 +202,13 @@ def handle_get_dependientes(req: Dict, request_id: str, start_time: float) -> Di
     latency = (time.time() - start_time) * 1000
     metrics.add_metric(name="RequestLatency", unit=MetricUnit.Milliseconds, value=latency)
     
-    return ok(result, request_id)
+    return ok(result, "Dependientes obtenidos exitosamente", request_id)
 
 
 def handle_create_asegurado(req: Dict, request_id: str, start_time: float) -> Dict:
     """Handle POST /create-asegurado"""
     if not req["body"]:
-        raise ValidationError("Request body is required")
+        raise ValidationError("El cuerpo de la solicitud es requerido")
     
     result = service.create_asegurado_with_dependientes(req["body"])
     
@@ -215,19 +216,19 @@ def handle_create_asegurado(req: Dict, request_id: str, start_time: float) -> Di
     latency = (time.time() - start_time) * 1000
     metrics.add_metric(name="RequestLatency", unit=MetricUnit.Milliseconds, value=latency)
     
-    return created(result, request_id)
+    return created(result, "Asegurado creado exitosamente", request_id)
 
 
 def handle_delete_asegurado(req: Dict, request_id: str, start_time: float) -> Dict:
     """Handle DELETE /delete/{id_asegurado}"""
     asegurado_id = req["pathParameters"].get("id_asegurado")
     if not asegurado_id:
-        raise ValidationError("Missing id_asegurado in path")
+        raise ValidationError("Falta id_asegurado en la ruta")
     
     try:
         asegurado_id = int(asegurado_id)
     except ValueError:
-        raise ValidationError("id_asegurado must be an integer")
+        raise ValidationError("id_asegurado debe ser un número entero")
     
     service.delete_asegurado(asegurado_id)
     
@@ -235,22 +236,22 @@ def handle_delete_asegurado(req: Dict, request_id: str, start_time: float) -> Di
     latency = (time.time() - start_time) * 1000
     metrics.add_metric(name="RequestLatency", unit=MetricUnit.Milliseconds, value=latency)
     
-    return ok({"deleted": True}, request_id)
+    return ok({"deleted": True}, "Asegurado eliminado exitosamente", request_id)
 
 
 def handle_edit_asegurado(req: Dict, request_id: str, start_time: float) -> Dict:
     """Handle PUT /edit-asegurado/{id_asegurado}"""
     asegurado_id = req["pathParameters"].get("id_asegurado")
     if not asegurado_id:
-        raise ValidationError("Missing id_asegurado in path")
+        raise ValidationError("Falta id_asegurado en la ruta")
     
     try:
         asegurado_id = int(asegurado_id)
     except ValueError:
-        raise ValidationError("id_asegurado must be an integer")
+        raise ValidationError("id_asegurado debe ser un número entero")
     
     if not req["body"]:
-        raise ValidationError("Request body is required")
+        raise ValidationError("El cuerpo de la solicitud es requerido")
     
     result = service.update_asegurado(asegurado_id, req["body"])
     
@@ -258,22 +259,22 @@ def handle_edit_asegurado(req: Dict, request_id: str, start_time: float) -> Dict
     latency = (time.time() - start_time) * 1000
     metrics.add_metric(name="RequestLatency", unit=MetricUnit.Milliseconds, value=latency)
     
-    return ok(result, request_id)
+    return ok(result, "Asegurado actualizado exitosamente", request_id)
 
 
 def handle_edit_dependiente(req: Dict, request_id: str, start_time: float) -> Dict:
     """Handle PUT /edit-dependiente/{id_dependiente}"""
     dependiente_id = req["pathParameters"].get("id_dependiente")
     if not dependiente_id:
-        raise ValidationError("Missing id_dependiente in path")
+        raise ValidationError("Falta id_dependiente en la ruta")
     
     try:
         dependiente_id = int(dependiente_id)
     except ValueError:
-        raise ValidationError("id_dependiente must be an integer")
+        raise ValidationError("id_dependiente debe ser un número entero")
     
     if not req["body"]:
-        raise ValidationError("Request body is required")
+        raise ValidationError("El cuerpo de la solicitud es requerido")
     
     result = service.update_dependiente(dependiente_id, req["body"])
     
@@ -281,4 +282,5 @@ def handle_edit_dependiente(req: Dict, request_id: str, start_time: float) -> Di
     latency = (time.time() - start_time) * 1000
     metrics.add_metric(name="RequestLatency", unit=MetricUnit.Milliseconds, value=latency)
     
-    return ok(result, request_id)
+    return ok(result, "Dependiente actualizado exitosamente", request_id)
+
