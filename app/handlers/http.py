@@ -2,8 +2,9 @@
 Lambda handler for HTTP API Gateway events.
 Routes requests to appropriate service methods.
 """
+import re
 import time
-from typing import Dict, Any
+from typing import Dict, Any, Optional, Tuple
 from pydantic import ValidationError as PydanticValidationError
 
 from app.services.seguros import service
@@ -18,6 +19,34 @@ from app.domain.models import (
 from app.powertools.logger import logger
 from app.powertools.tracer import tracer
 from app.powertools.metrics import metrics, MetricUnit
+
+
+# Route patterns for Lambda Function URLs (regex-based path matching)
+ROUTE_PATTERNS = {
+    r'^/get-dependientes/(\d+)$': ('GET', '/get-dependientes/{id_asegurado}', ['id_asegurado']),
+    r'^/delete/(\d+)$': ('DELETE', '/delete/{id_asegurado}', ['id_asegurado']),
+    r'^/edit-asegurado/(\d+)$': ('PUT', '/edit-asegurado/{id_asegurado}', ['id_asegurado']),
+    r'^/edit-dependiente/(\d+)$': ('PUT', '/edit-dependiente/{id_dependiente}', ['id_dependiente']),
+}
+
+
+def parse_path_parameters(raw_path: str) -> Tuple[str, Dict[str, str]]:
+    """
+    Extract path parameters from rawPath using regex patterns.
+    This handles Lambda Function URLs which don't auto-parse path parameters.
+    
+    Returns: (normalized_path, path_parameters)
+    Example: ('/get-dependientes/104', {}) -> ('/get-dependientes/{id_asegurado}', {'id_asegurado': '104'})
+    """
+    for pattern, (method, normalized_path, param_names) in ROUTE_PATTERNS.items():
+        match = re.match(pattern, raw_path)
+        if match:
+            # Extract parameter values from regex groups
+            path_params = {name: match.group(i + 1) for i, name in enumerate(param_names)}
+            return normalized_path, path_params
+    
+    # No pattern matched, return as-is
+    return raw_path, {}
 
 
 @tracer.capture_lambda_handler
@@ -56,19 +85,19 @@ def handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         elif method == "GET" and path == "/get-asegurados":
             return handle_get_asegurados(req, request_id, start_time)
         
-        elif method == "GET" and path.startswith("/get-dependientes/"):
+        elif method == "GET" and (path.startswith("/get-dependientes/") or path == "/get-dependientes/{id_asegurado}"):
             return handle_get_dependientes(req, request_id, start_time)
         
         elif method == "POST" and path == "/create-asegurado":
             return handle_create_asegurado(req, request_id, start_time)
         
-        elif method == "DELETE" and path.startswith("/delete/"):
+        elif method == "DELETE" and (path.startswith("/delete/") or path == "/delete/{id_asegurado}"):
             return handle_delete_asegurado(req, request_id, start_time)
         
-        elif method == "PUT" and path.startswith("/edit-asegurado/"):
+        elif method == "PUT" and (path.startswith("/edit-asegurado/") or path == "/edit-asegurado/{id_asegurado}"):
             return handle_edit_asegurado(req, request_id, start_time)
         
-        elif method == "PUT" and path.startswith("/edit-dependiente/"):
+        elif method == "PUT" and (path.startswith("/edit-dependiente/") or path == "/edit-dependiente/{id_dependiente}"):
             return handle_edit_dependiente(req, request_id, start_time)
         
         else:

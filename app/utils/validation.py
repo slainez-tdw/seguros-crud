@@ -13,6 +13,8 @@ from app.domain.models import (
 def parse_api_gateway_event(event: Dict) -> Dict[str, Any]:
     """
     Parse API Gateway event into a normalized request object.
+    Handles both API Gateway and Lambda Function URL event formats.
+    
     Returns: {
         "method": str,
         "path": str,
@@ -24,9 +26,27 @@ def parse_api_gateway_event(event: Dict) -> Dict[str, Any]:
     }
     """
     method = event.get("httpMethod") or event.get("requestContext", {}).get("http", {}).get("method", "GET")
-    path = event.get("path") or event.get("rawPath", "/")
+    raw_path = event.get("path") or event.get("rawPath", "/")
     
+    # Get path parameters
+    # API Gateway provides pathParameters directly
+    # Lambda Function URLs require manual extraction from rawPath
     path_params = event.get("pathParameters") or {}
+    
+    # If no path parameters provided (Lambda Function URL case),
+    # try to extract them using regex patterns
+    if not path_params and raw_path:
+        from app.handlers.http import parse_path_parameters
+        normalized_path, extracted_params = parse_path_parameters(raw_path)
+        if extracted_params:
+            path_params = extracted_params
+            # Use normalized path for routing
+            path = normalized_path
+        else:
+            path = raw_path
+    else:
+        path = raw_path
+    
     query_params = event.get("queryStringParameters") or {}
     headers = event.get("headers") or {}
     request_context = event.get("requestContext") or {}
