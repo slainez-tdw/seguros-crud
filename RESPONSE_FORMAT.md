@@ -140,6 +140,41 @@ All responses now include:
 }
 ```
 
+### POST /add-dependiente/104
+```json
+{
+  "status": true,
+  "message": "Dependiente agregado exitosamente",
+  "data": {
+    "id": 43,
+    "primer_nombre": "Carlos",
+    "primer_apellido": "Martinez",
+    "fecha_nacimiento": "2015-05-20",
+    "sexo": "M",
+    "status": true,
+    "created_at": "2025-11-05T10:30:00Z",
+    "updated_at": "2025-11-05T10:30:00Z"
+  },
+  "meta": {
+    "requestId": "abc-123-def"
+  }
+}
+```
+
+### DELETE /delete-dependiente/42
+```json
+{
+  "status": true,
+  "message": "Dependiente eliminado exitosamente",
+  "data": {
+    "deleted": true
+  },
+  "meta": {
+    "requestId": "abc-123-def"
+  }
+}
+```
+
 ### OPTIONS (CORS Preflight)
 ```json
 {
@@ -347,6 +382,8 @@ All responses now include:
 | DELETE /delete/{id} | "Asegurado eliminado exitosamente" |
 | PUT /edit-asegurado/{id} | "Asegurado actualizado exitosamente" |
 | PUT /edit-dependiente/{id} | "Dependiente actualizado exitosamente" |
+| POST /add-dependiente/{id} | "Dependiente agregado exitosamente" |
+| DELETE /delete-dependiente/{id} | "Dependiente eliminado exitosamente" |
 | OPTIONS | "Solicitud CORS aceptada" |
 
 ## 🚨 Spanish Error Messages

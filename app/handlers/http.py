@@ -27,6 +27,8 @@ ROUTE_PATTERNS = {
     r'^/delete/(\d+)$': ('DELETE', '/delete/{id_asegurado}', ['id_asegurado']),
     r'^/edit-asegurado/(\d+)$': ('PUT', '/edit-asegurado/{id_asegurado}', ['id_asegurado']),
     r'^/edit-dependiente/(\d+)$': ('PUT', '/edit-dependiente/{id_dependiente}', ['id_dependiente']),
+    r'^/add-dependiente/(\d+)$': ('POST', '/add-dependiente/{id_asegurado}', ['id_asegurado']),
+    r'^/delete-dependiente/(\d+)$': ('DELETE', '/delete-dependiente/{id_dependiente}', ['id_dependiente']),
 }
 
 
@@ -100,7 +102,14 @@ def handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         elif method == "PUT" and (path.startswith("/edit-dependiente/") or path == "/edit-dependiente/{id_dependiente}"):
             return handle_edit_dependiente(req, request_id, start_time)
         
+        elif method == "POST" and (path.startswith("/add-dependiente/") or path == "/add-dependiente/{id_asegurado}"):
+            return handle_add_dependiente(req, request_id, start_time)
+        
+        elif method == "DELETE" and (path.startswith("/delete-dependiente/") or path == "/delete-dependiente/{id_dependiente}"):
+            return handle_delete_dependiente(req, request_id, start_time)
+        
         else:
+
             return bad_request(f"Ruta no soportada: {method} {path}", request_id=request_id)
     
     except ValidationError as e:
@@ -283,4 +292,48 @@ def handle_edit_dependiente(req: Dict, request_id: str, start_time: float) -> Di
     metrics.add_metric(name="RequestLatency", unit=MetricUnit.Milliseconds, value=latency)
     
     return ok(result, "Dependiente actualizado exitosamente", request_id)
+
+
+def handle_add_dependiente(req: Dict, request_id: str, start_time: float) -> Dict:
+    """Handle POST /add-dependiente/{id_asegurado}"""
+    asegurado_id = req["pathParameters"].get("id_asegurado")
+    if not asegurado_id:
+        raise ValidationError("Falta id_asegurado en la ruta")
+    
+    try:
+        asegurado_id = int(asegurado_id)
+    except ValueError:
+        raise ValidationError("id_asegurado debe ser un número entero")
+    
+    if not req["body"]:
+        raise ValidationError("El cuerpo de la solicitud es requerido")
+    
+    result = service.add_dependiente(asegurado_id, req["body"])
+    
+    # Add latency metric
+    latency = (time.time() - start_time) * 1000
+    metrics.add_metric(name="RequestLatency", unit=MetricUnit.Milliseconds, value=latency)
+    
+    return created(result, "Dependiente agregado exitosamente", request_id)
+
+
+def handle_delete_dependiente(req: Dict, request_id: str, start_time: float) -> Dict:
+    """Handle DELETE /delete-dependiente/{id_dependiente}"""
+    dependiente_id = req["pathParameters"].get("id_dependiente")
+    if not dependiente_id:
+        raise ValidationError("Falta id_dependiente en la ruta")
+    
+    try:
+        dependiente_id = int(dependiente_id)
+    except ValueError:
+        raise ValidationError("id_dependiente debe ser un número entero")
+    
+    service.delete_dependiente(dependiente_id)
+    
+    # Add latency metric
+    latency = (time.time() - start_time) * 1000
+    metrics.add_metric(name="RequestLatency", unit=MetricUnit.Milliseconds, value=latency)
+    
+    return ok({"deleted": True}, "Dependiente eliminado exitosamente", request_id)
+
 

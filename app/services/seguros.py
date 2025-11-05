@@ -245,6 +245,51 @@ class SegurosService:
         return result
     
     @tracer.capture_method
+    def add_dependiente(
+        self,
+        asegurado_id: int,
+        dependiente_data: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """
+        Add a new dependiente and link it to an asegurado.
+        """
+        logger.info(f"Adding dependiente to asegurado {asegurado_id}")
+        
+        # Validate dependiente data
+        try:
+            dependiente_request = UpdateDependienteRequest(**dependiente_data)
+            validated_data = dependiente_request.model_dump(exclude_none=True)
+        except Exception as e:
+            raise ValidationError(f"Invalid dependiente data: {str(e)}")
+        
+        # Add in database
+        result = self.repo.add_dependiente_to_asegurado(asegurado_id, validated_data)
+        
+        # Add metrics
+        metrics.add_metric(name="DependienteAdded", unit=MetricUnit.Count, value=1)
+        
+        logger.info(f"Added dependiente {result['id']} to asegurado {asegurado_id}")
+        
+        return result
+    
+    @tracer.capture_method
+    def delete_dependiente(self, dependiente_id: int) -> bool:
+        """
+        Delete a dependiente (soft delete, removes from all asegurados).
+        """
+        logger.info(f"Deleting dependiente {dependiente_id}")
+        
+        # Delete in database
+        result = self.repo.delete_dependiente(dependiente_id)
+        
+        # Add metrics
+        metrics.add_metric(name="DependienteDeleted", unit=MetricUnit.Count, value=1)
+        
+        logger.info(f"Deleted dependiente {dependiente_id}")
+        
+        return result
+    
+    @tracer.capture_method
     def delete_asegurado(self, asegurado_id: int) -> bool:
         """
         Delete an asegurado and any dependientes that are exclusively linked to it.

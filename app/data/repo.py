@@ -363,8 +363,74 @@ class SegurosRepository:
             return result
     
     # ========================================================================
+    # Create Dependiente
+    # ========================================================================
+    
+    def add_dependiente_to_asegurado(self, asegurado_id: int, dependiente_data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Add a new dependiente and link it to an existing asegurado.
+        All operations in a single transaction.
+        """
+        with transaction() as cur:
+            # First check if asegurado exists and is active
+            cur.execute("SELECT id FROM public.asegurados WHERE id = %s AND status = true", (asegurado_id,))
+            if not cur.fetchone():
+                raise NotFoundError(f"Asegurado with id {asegurado_id} not found")
+            
+            # Insert the dependiente
+            dep_cols = [k for k in dependiente_data.keys() if dependiente_data[k] is not None]
+            dep_vals = [dependiente_data[k] for k in dep_cols]
+            
+            # Ensure status is set to true by default
+            if 'status' not in dep_cols:
+                dep_cols.append('status')
+                dep_vals.append(True)
+            
+            dep_cols_str = ", ".join(dep_cols)
+            dep_placeholders = ", ".join(["%s"] * len(dep_cols))
+            
+            dep_sql = f"""
+                INSERT INTO public.dependientes ({dep_cols_str})
+                VALUES ({dep_placeholders})
+                RETURNING *
+            """
+            
+            cur.execute(dep_sql, dep_vals)
+            dependiente = cur.fetchone()
+            dependiente_id = dependiente["id"]
+            
+            # Link asegurado and dependiente
+            link_sql = """
+                INSERT INTO public.asegurado_dependiente (id_asegurados, id_dependientes)
+                VALUES (%s, %s)
+            """
+            cur.execute(link_sql, (asegurado_id, dependiente_id))
+            
+            return dict(dependiente)
+    
+    # ========================================================================
     # Delete Operations
     # ========================================================================
+    
+    def delete_dependiente(self, dependiente_id: int) -> bool:
+        """
+        Soft delete a dependiente (set status = false).
+        This will remove it from all asegurados.
+        """
+        with transaction() as cur:
+            # First check if dependiente exists and is active
+            cur.execute("SELECT id FROM public.dependientes WHERE id = %s AND status = true", (dependiente_id,))
+            if not cur.fetchone():
+                raise NotFoundError(f"Dependiente with id {dependiente_id} not found")
+            
+            # Soft delete the dependiente
+            cur.execute("""
+                UPDATE public.dependientes 
+                SET status = false, updated_at = CURRENT_TIMESTAMP 
+                WHERE id = %s
+            """, (dependiente_id,))
+            
+            return True
     
     def delete_asegurado_and_exclusive_dependientes(self, asegurado_id: int) -> bool:
         """
