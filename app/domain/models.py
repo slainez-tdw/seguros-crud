@@ -1,56 +1,59 @@
 """
 Pydantic models for request/response validation and serialization.
+Matches actual PostgreSQL database schema.
 """
-from datetime import datetime
+from datetime import datetime, date
 from typing import Optional, List, Any, Dict
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 
 
 # ============================================================================
-# Base Models
+# Base Models - Matching Actual DB Schema
 # ============================================================================
 
 class AseguradoBase(BaseModel):
-    """Base fields for Asegurado"""
+    """
+    Base fields for Asegurado - matches public.asegurados table schema
+    
+    Database columns:
+    - id, primer_nombre, segundo_nombre, tercer_nombre
+    - primer_apellido, segundo_apellido, apellido_casada
+    - fecha_nacimiento, sexo, telefono, correo_electronico
+    - direccion, plan, deducible, anexos, restricciones
+    - status, created_at, updated_at
+    """
     primer_nombre: Optional[str] = None
     segundo_nombre: Optional[str] = None
     tercer_nombre: Optional[str] = None
     primer_apellido: Optional[str] = None
     segundo_apellido: Optional[str] = None
     apellido_casada: Optional[str] = None
-    sexo: Optional[str] = None
-    fecha_nacimiento: Optional[datetime] = None
-    tipo_documento: Optional[str] = None
-    numero_documento: Optional[str] = None
-    nacionalidad: Optional[str] = None
-    estado_civil: Optional[str] = None
+    fecha_nacimiento: Optional[date] = None
+    sexo: Optional[str] = Field(None, pattern="^[MF]$")
     telefono: Optional[str] = None
-    email: Optional[str] = None
+    correo_electronico: Optional[str] = Field(None, description="Email address")
     direccion: Optional[str] = None
-    ciudad: Optional[str] = None
-    departamento: Optional[str] = None
-    pais: Optional[str] = None
-    codigo_postal: Optional[str] = None
-    ocupacion: Optional[str] = None
-    empresa: Optional[str] = None
-    telefono_empresa: Optional[str] = None
-    salario: Optional[float] = None
-    tipo_poliza: Optional[str] = None
-    numero_poliza: Optional[str] = None
-    fecha_inicio_poliza: Optional[datetime] = None
-    fecha_fin_poliza: Optional[datetime] = None
-    prima_mensual: Optional[float] = None
-    cobertura: Optional[str] = None
-    estado_poliza: Optional[str] = None
-    beneficiario: Optional[str] = None
-    parentesco_beneficiario: Optional[str] = None
-    porcentaje_beneficiario: Optional[float] = None
-    observaciones: Optional[str] = None
+    plan: Optional[str] = Field(None, description="Insurance plan")
+    deducible: Optional[str] = Field(None, description="Deductible amount")
+    anexos: Optional[str] = Field(None, description="Attachments/annexes")
+    restricciones: Optional[str] = Field(None, description="Restrictions")
+    
+    @field_validator('sexo', mode='before')
+    @classmethod
+    def validate_sexo(cls, v):
+        if v is None:
+            return v
+        if isinstance(v, str):
+            v = v.upper()
+            if v not in ['M', 'F']:
+                raise ValueError("sexo must be 'M' or 'F'")
+        return v
 
 
 class Asegurado(AseguradoBase):
     """Full Asegurado model with ID and timestamps"""
     id: int
+    status: Optional[bool] = True
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
     
@@ -58,37 +61,42 @@ class Asegurado(AseguradoBase):
 
 
 class DependienteBase(BaseModel):
-    """Base fields for Dependiente"""
+    """
+    Base fields for Dependiente - matches public.dependientes table schema
+    
+    Database columns:
+    - id, primer_nombre, segundo_nombre, tercer_nombre
+    - primer_apellido, segundo_apellido, apellido_casada
+    - fecha_nacimiento, sexo, restricciones, pais_residencia
+    - status, created_at, updated_at
+    """
     primer_nombre: Optional[str] = None
     segundo_nombre: Optional[str] = None
     tercer_nombre: Optional[str] = None
     primer_apellido: Optional[str] = None
     segundo_apellido: Optional[str] = None
     apellido_casada: Optional[str] = None
-    sexo: Optional[str] = None
-    fecha_nacimiento: Optional[datetime] = None
-    tipo_documento: Optional[str] = None
-    numero_documento: Optional[str] = None
-    nacionalidad: Optional[str] = None
-    parentesco: Optional[str] = None
-    estado_civil: Optional[str] = None
-    telefono: Optional[str] = None
-    email: Optional[str] = None
-    direccion: Optional[str] = None
-    ciudad: Optional[str] = None
-    departamento: Optional[str] = None
-    pais: Optional[str] = None
-    codigo_postal: Optional[str] = None
-    ocupacion: Optional[str] = None
-    empresa: Optional[str] = None
-    telefono_empresa: Optional[str] = None
-    cobertura: Optional[str] = None
-    observaciones: Optional[str] = None
+    fecha_nacimiento: Optional[date] = None
+    sexo: Optional[str] = Field(None, pattern="^[MF]$")
+    restricciones: Optional[str] = Field(None, description="Medical or other restrictions")
+    pais_residencia: Optional[str] = Field(None, description="Country of residence")
+    
+    @field_validator('sexo', mode='before')
+    @classmethod
+    def validate_sexo(cls, v):
+        if v is None:
+            return v
+        if isinstance(v, str):
+            v = v.upper()
+            if v not in ['M', 'F']:
+                raise ValueError("sexo must be 'M' or 'F'")
+        return v
 
 
 class Dependiente(DependienteBase):
     """Full Dependiente model with ID and timestamps"""
     id: int
+    status: Optional[bool] = True
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
     

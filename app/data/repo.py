@@ -1,6 +1,7 @@
 """
 Repository layer for database operations.
 All SQL queries are parameterized to prevent SQL injection.
+Matches actual PostgreSQL database schema.
 """
 from typing import List, Optional, Dict, Any, Tuple
 from datetime import datetime
@@ -12,7 +13,7 @@ from app.domain.models import (
 
 
 # ============================================================================
-# Column Whitelists (for security)
+# Column Whitelists (for security) - Updated to match actual DB schema
 # ============================================================================
 
 ASEGURADO_SORTABLE_COLUMNS = {
@@ -23,21 +24,16 @@ ASEGURADO_SORTABLE_COLUMNS = {
     "primer_apellido": "a.primer_apellido",
     "segundo_apellido": "a.segundo_apellido",
     "fecha_nacimiento": "a.fecha_nacimiento",
-    "email": "a.email",
-    "numero_documento": "a.numero_documento",
-    "numero_poliza": "a.numero_poliza",
-    "estado_poliza": "a.estado_poliza",
+    "correo_electronico": "a.correo_electronico",
+    "telefono": "a.telefono",
+    "plan": "a.plan",
+    "deducible": "a.deducible",
 }
 
 ASEGURADO_FILTERABLE_COLUMNS = {
     "sexo": "a.sexo",
-    "tipo_documento": "a.tipo_documento",
-    "estado_civil": "a.estado_civil",
-    "tipo_poliza": "a.tipo_poliza",
-    "estado_poliza": "a.estado_poliza",
-    "ciudad": "a.ciudad",
-    "departamento": "a.departamento",
-    "pais": "a.pais",
+    "plan": "a.plan",
+    "status": "a.status",
 }
 
 ASEGURADO_SEARCHABLE_COLUMNS = [
@@ -76,7 +72,7 @@ class SegurosRepository:
         Returns (rows, total_count, next_cursor)
         """
         # Build WHERE clause
-        where_clauses = []
+        where_clauses = ["a.status = true"]
         params = []
         
         # Free-text search
@@ -185,21 +181,21 @@ class SegurosRepository:
         page_size: int = 100
     ) -> Tuple[List[Dict], int]:
         """
-        Get all dependientes for a given asegurado.
+        Get all active dependientes for a given active asegurado.
         Returns (rows, total_count)
         """
         count_sql = """
             SELECT COUNT(*) as count
             FROM public.dependientes d
             JOIN public.asegurado_dependiente ad ON ad.id_dependientes = d.id
-            WHERE ad.id_asegurados = %s
+            WHERE ad.id_asegurados = %s AND d.status = true
         """
         
         data_sql = """
             SELECT d.*
             FROM public.dependientes d
             JOIN public.asegurado_dependiente ad ON ad.id_dependientes = d.id
-            WHERE ad.id_asegurados = %s
+            WHERE ad.id_asegurados = %s AND d.status = true
             ORDER BY d.created_at DESC, d.id DESC
             LIMIT %s OFFSET %s
         """
@@ -219,16 +215,16 @@ class SegurosRepository:
     # ========================================================================
     
     def get_asegurado_by_id(self, asegurado_id: int) -> Optional[Dict]:
-        """Get a single asegurado by ID"""
-        sql = "SELECT * FROM public.asegurados WHERE id = %s"
+        """Get a single active asegurado by ID"""
+        sql = "SELECT * FROM public.asegurados WHERE id = %s AND status = true"
         
         with get_cursor() as cur:
             cur.execute(sql, (asegurado_id,))
             return cur.fetchone()
     
     def get_dependiente_by_id(self, dependiente_id: int) -> Optional[Dict]:
-        """Get a single dependiente by ID"""
-        sql = "SELECT * FROM public.dependientes WHERE id = %s"
+        """Get a single active dependiente by ID"""
+        sql = "SELECT * FROM public.dependientes WHERE id = %s AND status = true"
         
         with get_cursor() as cur:
             cur.execute(sql, (dependiente_id,))
@@ -372,30 +368,40 @@ class SegurosRepository:
     
     def delete_asegurado_and_exclusive_dependientes(self, asegurado_id: int) -> bool:
         """
-        Delete an asegurado and any dependientes that are exclusively linked to it.
+        Soft delete an asegurado (set status = false) and any dependientes exclusively linked to it.
         All operations in a single transaction.
         """
         with transaction() as cur:
-            # First check if asegurado exists
-            cur.execute("SELECT id FROM public.asegurados WHERE id = %s", (asegurado_id,))
+            # First check if asegurado exists and is active
+            cur.execute("SELECT id FROM public.asegurados WHERE id = %s AND status = true", (asegurado_id,))
             if not cur.fetchone():
                 raise NotFoundError(f"Asegurado with id {asegurado_id} not found")
             
-            # Delete the asegurado (cascades to junction table)
-            cur.execute("DELETE FROM public.asegurados WHERE id = %s", (asegurado_id,))
+            # Soft delete the asegurado
+            cur.execute("""
+                UPDATE public.asegurados 
+                SET status = false, updated_at = CURRENT_TIMESTAMP 
+                WHERE id = %s
+            """, (asegurado_id,))
             
-            # Delete dependientes that are now orphaned (only linked to this asegurado)
-            delete_orphaned_sql = """
-                DELETE FROM public.dependientes d
+            # Soft delete dependientes that are exclusively linked to this asegurado
+            soft_delete_orphaned_sql = """
+                UPDATE public.dependientes d
+                SET status = false, updated_at = CURRENT_TIMESTAMP
                 WHERE d.id IN (
-                    SELECT d2.id
-                    FROM public.dependientes d2
-                    LEFT JOIN public.asegurado_dependiente ad2 ON ad2.id_dependientes = d2.id
-                    GROUP BY d2.id
-                    HAVING COUNT(ad2.id_asegurados) = 0
+                    SELECT DISTINCT ad.id_dependientes
+                    FROM public.asegurado_dependiente ad
+                    WHERE ad.id_asegurados = %s
+                    AND NOT EXISTS (
+                        SELECT 1 
+                        FROM public.asegurado_dependiente ad2
+                        INNER JOIN public.asegurados a2 ON a2.id = ad2.id_asegurados AND a2.status = true
+                        WHERE ad2.id_dependientes = ad.id_dependientes
+                        AND ad2.id_asegurados != %s
+                    )
                 )
             """
-            cur.execute(delete_orphaned_sql)
+            cur.execute(soft_delete_orphaned_sql, (asegurado_id, asegurado_id))
             
             return True
 
